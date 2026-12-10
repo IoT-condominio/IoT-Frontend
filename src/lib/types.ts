@@ -1,9 +1,13 @@
-export type Role = "admin" | "guard" | "viewer";
+export type Role = "admin" | "guard" | "resident";
+
+/** Piso 1 = recepción; los residentes viven en el 2, 3 o 4. */
+export const RESIDENT_FLOORS = [2, 3, 4] as const;
 
 export interface User {
   id: number;
   username: string;
   role: Role;
+  floor: number | null;
   active: boolean;
   has_pin: boolean;
   created_at: string;
@@ -24,7 +28,8 @@ export interface Device {
 export interface LightingState {
   mode: "auto" | "manual";
   floor_auto: number;
-  rooms: number[][]; // rooms[piso-1][ambiente-1] = 0 | 1
+  /** rooms[piso-1][ambiente-1] = 0 | 1. Al residente le llegan los otros pisos como null. */
+  rooms: (number[] | null)[];
 }
 
 export interface SecurityState {
@@ -62,6 +67,7 @@ export interface Command {
   device_id: DeviceId;
   action: string;
   params: Record<string, unknown>;
+  user_id: number | null;
   status: CommandStatus;
   reason: string | null;
   created_at: string;
@@ -74,12 +80,14 @@ export interface BuildingEvent {
   type: string;
   data: Record<string, unknown>;
   received_at: string;
+  user_id: number | null;
+  floor: number | null;
 }
 
 export interface Capture {
   id: number;
   created_at: string;
-  reason: "manual" | "intrusion";
+  reason: "manual" | "intrusion" | "entry";
   event_id: number | null;
   size: number;
 }
@@ -94,6 +102,40 @@ export interface Card {
   uid: string;
   name: string;
   created_at: string;
+  user_id: number | null;
+  active: boolean;
+}
+
+export interface CardsChange {
+  cards: Card[];
+  synced: boolean;
+}
+
+export interface Account {
+  user: User;
+  cards: Card[];
+}
+
+export interface Entry {
+  event_id: number;
+  at: string;
+  name: string | null;
+  via: "card" | "web";
+  user_id: number | null;
+  floor: number | null;
+  capture_id: number | null;
+}
+
+export interface EntryCount {
+  key: string; // AAAA-MM-DD u hora "00".."23"
+  floor: number | null;
+  count: number;
+}
+
+export interface EntryStats {
+  days: number;
+  by_day: EntryCount[];
+  by_hour: EntryCount[];
 }
 
 export type LiveMessage =

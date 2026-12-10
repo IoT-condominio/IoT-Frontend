@@ -23,7 +23,7 @@ export function IntrusionAlert() {
           <span>{clock(alert.at)}</span>
         </div>
         <div className="alert__content">
-          <h2 id="alert-title">Se abrió la puerta principal sin tarjeta</h2>
+          <h2 id="alert-title">{alert.heldOpen ? "La puerta principal quedó abierta" : "Se abrió la puerta principal sin tarjeta"}</h2>
           <div className="alert__photo">
             {alert.captureId ? (
               <AuthImage path={`/camera/captures/${alert.captureId}/image`} alt="Foto tomada al detectar la intrusion" />

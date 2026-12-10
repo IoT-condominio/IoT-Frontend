@@ -1,18 +1,19 @@
 import { useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
 import { api, errorMessage } from "../lib/api";
 import { useLive } from "../lib/live";
-import { useSession } from "../lib/session";
+import { floorName, useSession } from "../lib/session";
 import { ago, stamp } from "../lib/format";
-import type { BuildingEvent, Card } from "../lib/types";
+import type { BuildingEvent, Card, CardsChange, User } from "../lib/types";
 import { Empty, Note, PageHead, Skeleton } from "../components/ui";
 import { SilenceAlarmDialog } from "../components/PinDialog";
 
 function AccessLog() {
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ["events", "access"],
-    queryFn: () => api<BuildingEvent[]>("/security/access-logs?limit=40"),
+    queryFn: () => api<BuildingEvent[]>("/security/access-logs?limit=15"),
   });
   if (isLoading) return <Skeleton lines={5} />;
   if (error) return <Note tone="error" action={<button className="btn btn--sm" onClick={() => refetch()}>Reintentar</button>}>{errorMessage(error)}</Note>;
@@ -20,13 +21,14 @@ function AccessLog() {
   return (
     <div className="table-wrap">
       <table className="table">
-        <thead><tr><th>Hora</th><th>Tarjeta</th><th>Nombre</th><th>Resultado</th></tr></thead>
+        <thead><tr><th>Hora</th><th>Tarjeta</th><th>Nombre</th><th>Piso</th><th>Resultado</th></tr></thead>
         <tbody>
           {data.map((e) => (
             <tr key={e.id}>
               <td className="mono">{stamp(e.received_at)}</td>
-              <td className="mono">{String(e.data.uid ?? "—")}</td>
+              <td className="mono">{e.data.via === "web" ? "web" : String(e.data.uid ?? "—")}</td>
               <td>{e.data.granted ? String(e.data.name ?? "—") : <span className="muted">No registrada</span>}</td>
+              <td className="muted">{e.floor != null ? floorName(e.floor) : "—"}</td>
               <td>{e.data.granted ? <span className="tag tag--green">Permitido</span> : <span className="tag tag--amber">Denegado</span>}</td>
             </tr>
           ))}
@@ -41,25 +43,37 @@ function Cards() {
   const toast = useLive((s) => s.toast);
   const [uid, setUid] = useState("");
   const [name, setName] = useState("");
+  const [owner, setOwner] = useState("");
   const { data, isLoading, error } = useQuery({ queryKey: ["cards"], queryFn: () => api<Card[]>("/security/cards") });
+  const users = useQuery({ queryKey: ["users"], queryFn: () => api<User[]>("/users") });
+  const byId = new Map((users.data ?? []).map((u) => [u.id, u]));
+  const ownerLabel = (u: User) => `${u.username}${u.floor ? ` · ${floorName(u.floor)}` : ""}`;
 
-  const onChange = (res: { cards: Card[]; synced: boolean }) => {
+  const onChange = (res: CardsChange) => {
     qc.setQueryData(["cards"], res.cards);
     if (res.synced) toast("ok", "Lista enviada al ESP32 de seguridad");
     else toast("error", "Guardado, pero el broker no está disponible: sincroniza cuando vuelva");
   };
   const add = useMutation({
-    mutationFn: () => api<{ cards: Card[]; synced: boolean }>("/security/cards", { method: "POST", json: { uid, name } }),
-    onSuccess: (res) => { onChange(res); setUid(""); setName(""); },
+    mutationFn: () => api<CardsChange>("/security/cards", {
+      method: "POST", json: { uid, name, user_id: owner ? Number(owner) : null },
+    }),
+    onSuccess: (res) => { onChange(res); setUid(""); setName(""); setOwner(""); },
+    onError: (err) => toast("error", errorMessage(err)),
+  });
+  const patch = useMutation({
+    mutationFn: ({ cardUid, body }: { cardUid: string; body: Partial<Pick<Card, "user_id" | "active">> }) =>
+      api<CardsChange>(`/security/cards/${cardUid}`, { method: "PATCH", json: body }),
+    onSuccess: onChange,
     onError: (err) => toast("error", errorMessage(err)),
   });
   const remove = useMutation({
-    mutationFn: (cardUid: string) => api<{ cards: Card[]; synced: boolean }>(`/security/cards/${cardUid}`, { method: "DELETE" }),
+    mutationFn: (cardUid: string) => api<CardsChange>(`/security/cards/${cardUid}`, { method: "DELETE" }),
     onSuccess: onChange,
     onError: (err) => toast("error", errorMessage(err)),
   });
   const sync = useMutation({
-    mutationFn: () => api<{ cards: Card[]; synced: boolean }>("/security/cards/sync", { method: "POST" }),
+    mutationFn: () => api<CardsChange>("/security/cards/sync", { method: "POST" }),
     onSuccess: onChange,
   });
 
@@ -79,6 +93,13 @@ function Cards() {
           <span className="label">Nombre</span>
           <input required maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />
         </label>
+        <label className="field">
+          <span className="label">Dueño</span>
+          <select value={owner} onChange={(e) => setOwner(e.target.value)}>
+            <option value="">Sin asignar</option>
+            {(users.data ?? []).map((u) => <option key={u.id} value={u.id}>{ownerLabel(u)}</option>)}
+          </select>
+        </label>
         <button type="submit" className="btn btn--solid" disabled={add.isPending}>Registrar</button>
         <button type="button" className="btn btn--ghost" disabled={sync.isPending} onClick={() => sync.mutate()}>Sincronizar</button>
       </form>
@@ -90,12 +111,31 @@ function Cards() {
       ) : (
         <div className="table-wrap">
           <table className="table">
-            <thead><tr><th>Nombre</th><th>UID</th><th>Alta</th><th /></tr></thead>
+            <thead><tr><th>Nombre</th><th>UID</th><th>Dueño</th><th>Estado</th><th>Alta</th><th /></tr></thead>
             <tbody>
               {data.map((c) => (
                 <tr key={c.uid}>
                   <td>{c.name}</td>
                   <td className="mono">{c.uid}</td>
+                  <td>
+                    <label className="field">
+                      <span className="sr-only">Dueño de la tarjeta {c.name}</span>
+                      <select value={c.user_id ?? ""} disabled={patch.isPending}
+                              onChange={(e) => patch.mutate({ cardUid: c.uid, body: { user_id: e.target.value ? Number(e.target.value) : null } })}>
+                        <option value="">Sin asignar</option>
+                        {(users.data ?? []).map((u) => <option key={u.id} value={u.id}>{ownerLabel(u)}</option>)}
+                        {c.user_id != null && !byId.has(c.user_id) && <option value={c.user_id}>Usuario #{c.user_id}</option>}
+                      </select>
+                    </label>
+                  </td>
+                  <td>
+                    {c.active ? <span className="tag tag--green">Activa</span> : (
+                      <button type="button" className="btn btn--sm btn--ghost" disabled={patch.isPending}
+                              onClick={() => patch.mutate({ cardUid: c.uid, body: { active: true } })}>
+                        Bloqueada · reactivar
+                      </button>
+                    )}
+                  </td>
                   <td className="muted">{stamp(c.created_at)}</td>
                   <td className="num">
                     <button type="button" className="btn btn--sm btn--ghost" aria-label={`Eliminar tarjeta de ${c.name}`}
@@ -155,17 +195,17 @@ export function Security() {
         </div>
       </div>
 
-      <section className="section">
-        <div className="section__head"><h2>Registro de accesos</h2></div>
-        <AccessLog />
-      </section>
-
       {isAdmin && (
         <section className="section">
           <div className="section__head"><h2>Tarjetas autorizadas</h2></div>
           <Cards />
         </section>
       )}
+
+      <section className="section">
+        <div className="section__head"><h2>Últimos accesos</h2><Link to="/registro" className="label">Registro completo →</Link></div>
+        <AccessLog />
+      </section>
 
       <SilenceAlarmDialog open={pinOpen} onClose={() => setPinOpen(false)} />
     </>

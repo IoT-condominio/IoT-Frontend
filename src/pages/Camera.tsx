@@ -81,7 +81,7 @@ export function Camera() {
       <section className="section"><Live online={online} /></section>
 
       <section className="section">
-        <div className="section__head"><h2>Capturas</h2><span className="label">Intrusiones y manuales</span></div>
+        <div className="section__head"><h2>Capturas</h2><span className="label">Entradas, intrusiones y manuales</span></div>
         {captures.isLoading ? <Skeleton /> : captures.error ? (
           <Note tone="error">{errorMessage(captures.error)}</Note>
         ) : !captures.data?.length ? (
@@ -95,7 +95,8 @@ export function Camera() {
                 </button>
                 <figcaption>
                   <span className="mono">{stamp(c.created_at)}</span>
-                  {c.reason === "intrusion" ? <span className="tag tag--red">Intrusión</span> : <span className="tag">Manual</span>}
+                  {c.reason === "intrusion" ? <span className="tag tag--red">Intrusión</span>
+                    : c.reason === "entry" ? <span className="tag tag--green">Entrada</span> : <span className="tag">Manual</span>}
                 </figcaption>
               </figure>
             ))}
@@ -108,7 +109,7 @@ export function Camera() {
           <div>
             <AuthImage path={`/camera/captures/${open.id}/image`} alt={`Captura ${open.id}`} />
             <div className="dialog__body" style={{ gridTemplateColumns: "1fr auto", alignItems: "center" }}>
-              <span id="shot-title" className="mono">{stamp(open.created_at)} · {open.reason === "intrusion" ? "Intrusión" : "Manual"}</span>
+              <span id="shot-title" className="mono">{stamp(open.created_at)} · {open.reason === "intrusion" ? "Intrusión" : open.reason === "entry" ? "Entrada" : "Manual"}</span>
               <button type="button" className="btn btn--sm" onClick={() => setOpen(null)}>Cerrar</button>
             </div>
           </div>

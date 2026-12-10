@@ -7,7 +7,7 @@ import { useEffect } from "react";
 import { create } from "zustand";
 import { api, API_URL, errorMessage, getTicket } from "./api";
 import { queryClient } from "./queryClient";
-import { reasonLabel } from "./format";
+import { describeEvent, reasonLabel } from "./format";
 import type {
   BuildingEvent, Command, Device, DeviceId, GarageState, LightingState, LiveMessage, Overview,
   SecurityState, Stamped,
@@ -24,6 +24,7 @@ export interface IntrusionAlert {
   at: string;
   captureId: number | null;
   dismissed: boolean;
+  heldOpen: boolean;
 }
 
 interface LiveStore {
@@ -95,13 +96,19 @@ export const useLive = create<LiveStore>((set, get) => ({
         set((s) => ({ recentEvents: [msg.data, ...s.recentEvents].slice(0, 30) }));
         queryClient.invalidateQueries({ queryKey: ["events"] });
         if (msg.data.type === "intrusion") {
-          set({ alert: { eventId: msg.data.id, at: msg.data.received_at, captureId: null, dismissed: false } });
+          set({ alert: { eventId: msg.data.id, at: msg.data.received_at, captureId: null, dismissed: false,
+                         heldOpen: msg.data.data.reason === "held_open" } });
           playAlarmTone();
+        }
+        if (msg.data.type === "access" && msg.data.data.granted) {
+          queryClient.invalidateQueries({ queryKey: ["entries"] });
+          get().toast("ok", describeEvent("access", msg.data.data));
         }
         break;
       }
       case "capture": {
         queryClient.invalidateQueries({ queryKey: ["captures"] });
+        queryClient.invalidateQueries({ queryKey: ["entries"] });
         const alert = get().alert;
         if (alert && msg.data.event_id === alert.eventId) set({ alert: { ...alert, captureId: msg.data.id } });
         break;

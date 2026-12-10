@@ -44,7 +44,6 @@ export function Lighting() {
         <button type="button" className="btn" disabled={!canControl || lit === 0} onClick={() => setAll(false)}>Todo apagado</button>
       </PageHead>
 
-      {!canOperate(user) && <Note>Solo lectura: con el rol Visor puedes ver el estado pero no cambiarlo.</Note>}
       {device && !device.online && (
         <Note tone="warn">
           El módulo lit01 está sin conexión (visto {ago(device.last_seen)}). Se muestra el último estado que confirmó.

@@ -1,15 +1,26 @@
 import { NavLink, Outlet } from "react-router-dom";
 import {
-  Activity, Camera, Car, Cpu, LayoutGrid, Lightbulb, LogOut, ShieldCheck, Users, WifiOff,
+  Activity, Camera, Car, Cpu, DoorOpen, Home, LayoutGrid, Lightbulb, LogOut, ShieldCheck, UserRound, Users, WifiOff,
 } from "lucide-react";
 import { useLive, useLiveConnection } from "../lib/live";
-import { ROLE_LABEL, useSession } from "../lib/session";
+import { canOperate, floorName, ROLE_LABEL, useSession } from "../lib/session";
 import { BrandMark, Toasts } from "./ui";
 import { IntrusionAlert } from "./IntrusionAlert";
 
 function Nav() {
-  const isAdmin = useSession((s) => s.user?.role === "admin");
+  const user = useSession((s) => s.user);
+  const isAdmin = user?.role === "admin";
   const alarm = useLive((s) => Boolean(s.security?.data.alarm));
+  if (!canOperate(user)) {
+    return (
+      <nav className="nav" aria-label="Secciones">
+        <NavLink to="/" end><Home aria-hidden="true" />Mi piso</NavLink>
+        <NavLink to="/entradas"><DoorOpen aria-hidden="true" />Entradas</NavLink>
+        <NavLink to="/registro"><Activity aria-hidden="true" />Registro</NavLink>
+        <NavLink to="/cuenta"><UserRound aria-hidden="true" />Mi cuenta</NavLink>
+      </nav>
+    );
+  }
   return (
     <nav className="nav" aria-label="Secciones">
       <NavLink to="/" end><LayoutGrid aria-hidden="true" />Resumen</NavLink>
@@ -20,9 +31,11 @@ function Nav() {
       </NavLink>
       <NavLink to="/cochera"><Car aria-hidden="true" />Cochera</NavLink>
       <NavLink to="/camara"><Camera aria-hidden="true" />Cámara</NavLink>
-      <NavLink to="/eventos"><Activity aria-hidden="true" />Eventos</NavLink>
+      <NavLink to="/entradas"><DoorOpen aria-hidden="true" />Entradas</NavLink>
+      <NavLink to="/registro"><Activity aria-hidden="true" />Registro</NavLink>
       <NavLink to="/dispositivos"><Cpu aria-hidden="true" />Dispositivos</NavLink>
       {isAdmin && <NavLink to="/usuarios"><Users aria-hidden="true" />Usuarios</NavLink>}
+      <NavLink to="/cuenta"><UserRound aria-hidden="true" />Mi cuenta</NavLink>
     </nav>
   );
 }
@@ -64,7 +77,7 @@ export function Shell() {
           <div className="who">
             <div>
               <div className="who__name">{user?.username}</div>
-              <div className="label">{user && ROLE_LABEL[user.role]}</div>
+              <div className="label">{user && ROLE_LABEL[user.role]}{user?.floor ? ` · ${floorName(user.floor)}` : ""}</div>
             </div>
             <button type="button" className="btn btn--sm btn--ghost" onClick={logout} aria-label="Cerrar sesión">
               <LogOut size={15} />

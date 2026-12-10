@@ -23,7 +23,6 @@ export function Garage() {
   return (
     <>
       <PageHead title="Cochera" meta={garage ? `Último cambio ${clock(garage.updated_at)}` : undefined} />
-      {!canOperate(user) && <Note>Solo lectura: con el rol Visor no puedes mover el portón.</Note>}
       {device && !device.online && <Note tone="warn">sec01 sin conexión (visto {ago(device.last_seen)}): no se pueden enviar órdenes.</Note>}
 
       {!garage ? (

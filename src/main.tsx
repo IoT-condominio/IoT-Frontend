@@ -11,7 +11,7 @@ import "@fontsource/ibm-plex-mono/600.css";
 import "./styles.css";
 
 import { queryClient } from "./lib/queryClient";
-import { useSession } from "./lib/session";
+import { canOperate, useSession } from "./lib/session";
 import { Shell } from "./components/Shell";
 import { Login } from "./pages/Login";
 import { Overview } from "./pages/Overview";
@@ -22,6 +22,9 @@ import { Camera } from "./pages/Camera";
 import { Events } from "./pages/Events";
 import { Devices } from "./pages/Devices";
 import { Users } from "./pages/Users";
+import { MyFloor } from "./pages/MyFloor";
+import { Entries } from "./pages/Entries";
+import { Account } from "./pages/Account";
 import { Note, PageHead } from "./components/ui";
 
 function RequireAuth({ children }: { children: ReactNode }) {
@@ -40,6 +43,17 @@ function AdminOnly({ children }: { children: ReactNode }) {
   );
 }
 
+/** Secciones de todo el edificio: solo administración y vigilancia. */
+function OperatorOnly({ children }: { children: ReactNode }) {
+  const user = useSession((s) => s.user);
+  return canOperate(user) ? children : <Navigate to="/" replace />;
+}
+
+function Home() {
+  const user = useSession((s) => s.user);
+  return canOperate(user) ? <Overview /> : <MyFloor />;
+}
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
@@ -47,13 +61,16 @@ createRoot(document.getElementById("root")!).render(
         <Routes>
           <Route path="/entrar" element={<Login />} />
           <Route element={<RequireAuth><Shell /></RequireAuth>}>
-            <Route index element={<Overview />} />
-            <Route path="iluminacion" element={<Lighting />} />
-            <Route path="seguridad" element={<Security />} />
-            <Route path="cochera" element={<Garage />} />
-            <Route path="camara" element={<Camera />} />
-            <Route path="eventos" element={<Events />} />
-            <Route path="dispositivos" element={<Devices />} />
+            <Route index element={<Home />} />
+            <Route path="iluminacion" element={<OperatorOnly><Lighting /></OperatorOnly>} />
+            <Route path="seguridad" element={<OperatorOnly><Security /></OperatorOnly>} />
+            <Route path="cochera" element={<OperatorOnly><Garage /></OperatorOnly>} />
+            <Route path="camara" element={<OperatorOnly><Camera /></OperatorOnly>} />
+            <Route path="entradas" element={<Entries />} />
+            <Route path="registro" element={<Events />} />
+            <Route path="eventos" element={<Navigate to="/registro" replace />} />
+            <Route path="cuenta" element={<Account />} />
+            <Route path="dispositivos" element={<OperatorOnly><Devices /></OperatorOnly>} />
             <Route path="usuarios" element={<AdminOnly><Users /></AdminOnly>} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>

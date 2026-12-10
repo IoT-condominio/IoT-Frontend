@@ -59,19 +59,45 @@ export function reasonLabel(reason: string | null): string {
   return reason ? (REASON_LABEL[reason] ?? reason) : "sin detalle";
 }
 
+function onOff(params: Record<string, unknown>): string {
+  return params.state ? "encendió" : "apagó";
+}
+
+/** Frase para una orden dada desde la web (evento tipo "command"). */
+export function describeAction(data: Record<string, unknown>): string {
+  const by = String(data.by ?? "alguien");
+  const p = (data.params ?? {}) as Record<string, unknown>;
+  switch (data.action) {
+    case "set_room": return `${by} ${onOff(p)} el ambiente ${String(p.room)} del piso ${String(p.floor)}`;
+    case "set_floor": return `${by} ${onOff(p)} todo el piso ${String(p.floor)}`;
+    case "set_all": return `${by} ${onOff(p)} todo el edificio`;
+    case "set_mode": return `${by} pasó la iluminación a modo ${p.mode === "auto" ? "automático" : "manual"}`;
+    case "garage_open": return `${by} abrió la cochera`;
+    case "garage_close": return `${by} cerró la cochera`;
+    case "open_door": return `${by} abrió la puerta principal desde la web`;
+    case "silence_alarm": return `${by} desactivó la alarma`;
+    default: return `${by}: ${String(data.action)}`;
+  }
+}
+
 /** Frase corta para la bitacora. */
 export function describeEvent(type: string, data: Record<string, unknown>): string {
   switch (type) {
+    case "command":
+      return describeAction(data);
     case "access":
+      if (data.granted && data.via === "web") return `Entrada abierta desde la web por ${String(data.name ?? "—")}`;
       return data.granted
-        ? `Acceso concedido a ${String(data.name ?? data.uid)}`
+        ? `Entrada de ${String(data.name ?? data.uid)}`
         : `Tarjeta no registrada ${String(data.uid ?? "")}`;
     case "door":
       return data.state === "open"
         ? data.authorized ? "Puerta abierta con tarjeta" : "Puerta abierta"
         : "Puerta cerrada";
     case "intrusion":
-      return "Intrusión: puerta abierta sin tarjeta";
+      return data.reason === "held_open"
+        ? "Alarma: la puerta quedó abierta demasiado tiempo"
+        : "Intrusión: puerta abierta sin tarjeta";
     case "alarm":
       return data.active ? "Alarma activada" : `Alarma desactivada${data.by ? ` por ${String(data.by)}` : ""}`;
     case "garage":

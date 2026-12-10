@@ -70,7 +70,7 @@ export function Overview() {
 
         <div>
           <section className="section">
-            <div className="section__head"><h2>Actividad reciente</h2><Link to="/eventos" className="label">Ver todo →</Link></div>
+            <div className="section__head"><h2>Actividad reciente</h2><Link to="/registro" className="label">Ver todo →</Link></div>
             {recent.isLoading ? <Skeleton lines={4} /> : recentEvents.length === 0 ? (
               <Empty title="Todavía no hay actividad registrada." />
             ) : (

@@ -7,13 +7,16 @@ const ROOMS = [1, 2, 3, 4, 5];
 
 interface Props {
   lighting: LightingState | null;
-  canControl: boolean;
+  /** true/false para todo el edificio, o una funcion por piso (residentes: solo el suyo). */
+  canControl: boolean | ((floor: number) => boolean);
+  /** Pisos a dibujar, de arriba abajo. Por defecto los 4. */
+  floors?: number[];
   stale?: boolean;
   compact?: boolean;
 }
 
 /** Alzado del edificio: cada ventana es un ambiente y se ilumina cuando el LED esta encendido. */
-export function BuildingElevation({ lighting, canControl, stale = false, compact = false }: Props) {
+export function BuildingElevation({ lighting, canControl, floors = FLOORS, stale = false, compact = false }: Props) {
   const pending = useLive((s) => s.pending);
 
   function toggleRoom(floor: number, room: number, on: boolean) {
@@ -28,13 +31,15 @@ export function BuildingElevation({ lighting, canControl, stale = false, compact
   }
 
   const classes = ["elevation", compact && "elevation--compact", stale && "elevation--stale"].filter(Boolean).join(" ");
-  const interactive = canControl && Boolean(lighting) && !compact;
+  const allowed = (floor: number) => (typeof canControl === "function" ? canControl(floor) : canControl);
 
   return (
     <div className={classes}>
       <div className="elevation__roof" aria-hidden="true" />
-      {FLOORS.map((floor) => {
-        const rooms = lighting?.rooms[floor - 1] ?? [];
+      {floors.map((floor) => {
+        const row = lighting?.rooms[floor - 1];
+        const rooms = row ?? [];
+        const interactive = allowed(floor) && Boolean(row) && !compact;
         const auto = lighting?.mode === "auto" && lighting.floor_auto === floor;
         const lit = rooms.filter(Boolean).length;
         return (
